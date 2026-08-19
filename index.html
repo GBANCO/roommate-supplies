@@ -317,7 +317,8 @@
     </div>
     <div class="status-block">
       <div class="status-line"><span class="dot"></span> SYSTEM ONLINE</div>
-      <div class="household-id">HOUSEHOLD: GHAZIK // ROOMMATE</div>
+      <div class="household-id">OPERATOR: <span id="user-display">—</span></div>
+      <button class="snd-toggle" onclick="showNameModal()">[CHANGE NAME]</button>
       <button id="snd-toggle" class="snd-toggle" onclick="toggleSound()">[SOUND: ON]</button>
       <button class="snd-toggle" style="border-color:var(--red-dim);color:var(--red);" onclick="resetData()">[RESET DATA]</button>
     </div>
@@ -350,9 +351,6 @@
       </div>
       <div id="confirm-all" class="confirm-all">
         <span class="msg">⚠ CONFIRM: REFILL ALL ITEMS TO FULL?</span>
-        <button class="btn btn-green" style="padding:4px 12px;font-size:0.7rem;" onclick="markAllFull('GHAZIK')">[✓ GHAZIK DID IT]</button>
-        <button class="btn btn-green" style="padding:4px 12px;font-size:0.7rem;" onclick="markAllFull('ROOMMATE')">[✓ ROOMMATE DID IT]</button>
-        <button class="btn btn-muted" style="padding:4px 12px;font-size:0.7rem;" onclick="hideConfirmAll()">[✕ CANCEL]</button>
       </div>
       <div class="panel-body" id="dashboard-content"></div>
     </div>
@@ -417,7 +415,7 @@
         <div class="form-grid">
           <div class="field-group"><label>> PRICE ($):</label><input type="number" id="add-price" value="0.00" min="0" step="0.01"></div>
           <div class="field-group"><label>> LAST_BOUGHT_BY:</label>
-            <select id="add-buyer"><option>GHAZIK</option><option>ROOMMATE</option></select>
+            <input type="text" id="add-buyer" placeholder="WHO BOUGHT IT" maxlength="20">
           </div>
         </div>
         <div style="display:flex;gap:8px;margin-top:8px;">
@@ -488,6 +486,25 @@
   </div>
 </div>
 
+<!-- ═══ NAME MODAL ═══ -->
+<div id="name-modal" class="modal-overlay">
+  <div class="knob-panel" style="max-width:420px;">
+    <div class="knob-header">
+      <div>
+        <div class="title">** IDENTIFICATION REQUIRED **</div>
+        <div class="item-label">ENTER YOUR NAME</div>
+      </div>
+    </div>
+    <div style="padding:20px;position:relative;z-index:1;">
+      <div class="field-group" style="margin-bottom:14px;">
+        <label>> NAME:</label>
+        <input type="text" id="name-input" placeholder="TYPE YOUR NAME" maxlength="20" onkeydown="if(event.key==='Enter')saveName()">
+      </div>
+      <button class="btn btn-action" onclick="saveName()">[ENTER] CONFIRM</button>
+    </div>
+  </div>
+</div>
+
 <script>
 // ── STATE ──
 // unit: 'count' | 'percent'.  max = full level. value = current level.
@@ -528,6 +545,26 @@ if (saved) {
   nextId = saved.nextId || (supplies.length ? Math.max(...supplies.map(s => s.id)) + 1 : 13);
 }
 
+// ── USER NAME (free-text identity, per device) ──
+let userName = '';
+function loadName() {
+  try { userName = (localStorage.getItem('roommate_user_name') || '').trim().toUpperCase(); } catch (e) { userName = ''; }
+}
+function saveName() {
+  const v = document.getElementById('name-input').value.trim();
+  if (!v) { toast('ERROR: NAME REQUIRED'); return; }
+  userName = v.toUpperCase();
+  try { localStorage.setItem('roommate_user_name', userName); } catch (e) {}
+  document.getElementById('name-modal').classList.remove('open');
+  renderAll();
+}
+function showNameModal() {
+  const inp = document.getElementById('name-input');
+  if (inp) inp.value = userName;
+  document.getElementById('name-modal').classList.add('open');
+  setTimeout(() => { if (inp) inp.focus(); }, 60);
+}
+
 // ── STATUS DERIVATION (warning at ≤50%, critical at ≤25%) ──
 function getStatus(item) {
   const ratio = item.max > 0 ? item.value / item.max : 0;
@@ -538,7 +575,18 @@ function getStatus(item) {
 function ratioOf(item) { return item.max > 0 ? item.value / item.max : 0; }
 
 // ── HELPERS ──
-function nextBuyer(b) { return b === 'GHAZIK' ? 'ROOMMATE' : 'GHAZIK'; }
+function householdMembers() {
+  const set = new Set();
+  if (userName) set.add(userName);
+  supplies.forEach(s => { if (s.buyer) set.add(s.buyer); });
+  return [...set];
+}
+function nextBuyer(b) {
+  const others = householdMembers().filter(m => m !== b);
+  if (!others.length) return null;
+  if (others.includes(userName)) return userName;
+  return others[0];
+}
 function todayStamp() {
   const d = new Date();
   const m = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
@@ -553,6 +601,10 @@ function levelText(it) {
 function renderAll() {
   const ca = document.getElementById('confirm-all');
   if (ca) ca.style.display = 'none';
+  const ud = document.getElementById('user-display');
+  if (ud) ud.textContent = userName || '—';
+  const ab = document.getElementById('add-buyer');
+  if (ab && !ab.value.trim()) ab.value = userName;
   renderDashboard(); renderShopping(); renderTurns(); renderPresets(); updateCounts();
   persist();
 }
@@ -654,7 +706,7 @@ function renderTurns() {
       <td class="col-item">${it.name} <span style="font-size:0.65rem;color:var(--text-muted);">${it.brand||''}</span></td>
       <td class="col-last">${levelText(it)}</td>
       <td class="col-last">${it.buyer} @ ${it.date}</td>
-      <td class="col-next">► ${nx}</td>
+      <td class="col-next">► ${nx || '—'}</td>
     </tr>`;
   });
   h += '</table>';
@@ -680,11 +732,10 @@ function switchView(v) {
 function markBought(id) {
   const it = supplies.find(s => s.id === id);
   if (!it) return;
-  const newBuyer = nextBuyer(it.buyer);
-  it.buyer = newBuyer;
+  it.buyer = userName;
   it.value = it.max;
   it.date = todayStamp();
-  toast(`PURCHASE LOGGED: ${newBuyer} BOUGHT ${it.name} // REFILLED TO FULL`);
+  toast(`PURCHASE LOGGED: ${userName} BOUGHT ${it.name} // REFILLED TO FULL`);
   renderAll();
 }
 
@@ -740,7 +791,7 @@ function quickAdd(idx) {
     id: nextId++, name: p.name, cat: p.cat, brand: '',
     store: p.store, unit: p.unit, unitLabel: p.unitLabel,
     max: p.max, value: p.max, price: p.price,
-    buyer: (buyerEl && buyerEl.value) || 'GHAZIK', date: todayStamp()
+    buyer: (buyerEl && buyerEl.value.trim()) || userName, date: todayStamp()
   });
   toast(`QUICK ADD: ${p.name} // FULL`);
   renderAll();
@@ -767,6 +818,7 @@ function addItem() {
   document.getElementById('add-max').value = 6;
   document.getElementById('add-value').value = 6;
   document.getElementById('add-price').value = '0.00';
+  document.getElementById('add-buyer').value = userName;
   toast(`ITEM REGISTERED: ${name.toUpperCase()}`);
   renderAll();
   switchView('dashboard');
@@ -990,7 +1042,20 @@ function doDelete() {
 }
 
 // ── MARK ALL FULL ──
+function renderConfirmAll() {
+  const bar = document.getElementById('confirm-all');
+  if (!bar) return;
+  const members = householdMembers();
+  let h = '<span class="msg">⚠ CONFIRM: REFILL ALL ITEMS TO FULL?</span>';
+  members.forEach(m => {
+    const safe = String(m).replace(/'/g, "\\'");
+    h += `<button class="btn btn-green" style="padding:4px 12px;font-size:0.7rem;" onclick="markAllFull('${safe}')">[✓ ${m} DID IT]</button>`;
+  });
+  h += `<button class="btn btn-muted" style="padding:4px 12px;font-size:0.7rem;" onclick="hideConfirmAll()">[✕ CANCEL]</button>`;
+  bar.innerHTML = h;
+}
 function showConfirmAll() {
+  renderConfirmAll();
   document.getElementById('confirm-all').style.display = 'flex';
 }
 function hideConfirmAll() {
@@ -1069,7 +1134,9 @@ document.addEventListener('click', e => {
   if (e.target.closest('button') || e.target.closest('.supply-card')) playButtonSound();
 });
 
+loadName();
 renderAll();
+if (!userName) setTimeout(showNameModal, 350);
 </script>
 </body>
 </html>
