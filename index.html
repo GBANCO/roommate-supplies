@@ -214,6 +214,19 @@
   .field-group input:disabled { opacity: 0.4; }
   .price-input { width: 96px; padding: 4px 8px; font-family: 'VT323', monospace; font-size: 0.95rem; background: var(--bg); color: var(--amber); border: 1px solid var(--border-dim); text-align: right; }
   .price-input:focus { outline: none; border-color: var(--amber); box-shadow: var(--glow); }
+  .preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; margin-bottom: 14px; }
+  .preset-btn {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 14px 8px; background: var(--panel-bg); border: 1px solid var(--border-dim);
+    font-family: 'VT323', monospace; font-size: 0.8rem; text-transform: uppercase;
+    letter-spacing: 1px; color: var(--white); cursor: pointer; transition: all 0.15s;
+  }
+  .preset-btn .emoji { font-size: 1.5rem; line-height: 1; }
+  .preset-btn:hover { border-color: var(--amber); background: rgba(255,176,0,0.06); }
+  .preset-btn.tracked { opacity: 0.4; cursor: default; }
+  .preset-btn.tracked:hover { border-color: var(--border-dim); background: var(--panel-bg); }
+  .section-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 3px; color: var(--olive-bright); margin-bottom: 10px; }
+  .divider { border: none; border-top: 1px solid var(--border-dim); margin: 18px 0; }
 
   .view { display: none; }
   .view.active { display: block; }
@@ -373,8 +386,12 @@
   <!-- ═══ ADD ITEM ═══ -->
   <div id="view-add" class="view">
     <div class="panel">
-      <div class="panel-header"><span>** REGISTER NEW SUPPLY **</span><span style="font-size:0.7rem;color:var(--text-dim);">FORM 4-A</span></div>
+      <div class="panel-header"><span>** REGISTER NEW SUPPLY **</span><span style="font-size:0.7rem;color:var(--text-dim);">FORM 4-A — QUICK-ADD PROTOCOL</span></div>
       <div class="panel-body">
+        <div class="section-label">// QUICK ADD — TAP A STAPLE</div>
+        <div class="preset-grid" id="preset-grid"></div>
+        <hr class="divider">
+        <div class="section-label">// FULL FORM — CUSTOM ITEMS <span style="color:var(--text-muted);font-size:0.7rem;letter-spacing:1px;">(NAME REQUIRED — REST HAS DEFAULTS)</span></div>
         <div class="form-grid">
           <div class="field-group"><label>> ITEM_NAME:</label><input type="text" id="add-name" placeholder="PAPER_TOWELS"></div>
           <div class="field-group"><label>> CATEGORY:</label>
@@ -536,7 +553,7 @@ function levelText(it) {
 function renderAll() {
   const ca = document.getElementById('confirm-all');
   if (ca) ca.style.display = 'none';
-  renderDashboard(); renderShopping(); renderTurns(); updateCounts();
+  renderDashboard(); renderShopping(); renderTurns(); renderPresets(); updateCounts();
   persist();
 }
 
@@ -682,6 +699,53 @@ function updateFormUnit() {
     document.getElementById('add-unitlabel').value = '';
   }
 }
+// ── QUICK ADD PRESETS ──
+const PRESETS = [
+  { name: 'TOILET PAPER',       cat: 'BATHROOM', store: 'COSTCO',        unit: 'count',   unitLabel: 'ROLLS', max: 12,  price: 24.99, emoji: '🧻' },
+  { name: 'PAPER TOWELS',       cat: 'KITCHEN',  store: 'COSTCO',        unit: 'count',   unitLabel: 'ROLLS', max: 6,   price: 19.99, emoji: '📜' },
+  { name: 'DISH SOAP',          cat: 'KITCHEN',  store: 'TARGET',        unit: 'percent', unitLabel: '%',     max: 100, price: 3.49,  emoji: '🧼' },
+  { name: 'TRASH BAGS',         cat: 'KITCHEN',  store: 'COSTCO',        unit: 'count',   unitLabel: 'BAGS',  max: 20,  price: 15.99, emoji: '🗑️' },
+  { name: 'LAUNDRY DETERGENT',  cat: 'CLEANING', store: 'AMAZON',        unit: 'count',   unitLabel: 'PODS',  max: 60,  price: 19.99, emoji: '🧺' },
+  { name: 'HAND SOAP',          cat: 'BATHROOM', store: 'TARGET',        unit: 'percent', unitLabel: '%',     max: 100, price: 3.99,  emoji: '🧴' },
+  { name: 'OLIVE OIL',          cat: 'KITCHEN',  store: 'TRADER JOE\'S', unit: 'percent', unitLabel: '%',     max: 100, price: 9.99,  emoji: '🫒' },
+  { name: 'SPONGE',             cat: 'KITCHEN',  store: 'TARGET',        unit: 'percent', unitLabel: '%',     max: 100, price: 4.99,  emoji: '🧽' },
+  { name: 'ALL-PURPOSE CLEANER',cat: 'CLEANING', store: 'TARGET',        unit: 'percent', unitLabel: '%',     max: 100, price: 5.99,  emoji: '🪣' },
+  { name: 'SHOWER CLEANER',     cat: 'BATHROOM', store: 'TARGET',        unit: 'percent', unitLabel: '%',     max: 100, price: 4.49,  emoji: '🚿' },
+  { name: 'SWIFFER PADS',       cat: 'CLEANING', store: 'TARGET',        unit: 'count',   unitLabel: 'PADS',  max: 10,  price: 12.99, emoji: '🧹' },
+  { name: 'ALUMINUM FOIL',      cat: 'KITCHEN',  store: 'COSTCO',        unit: 'percent', unitLabel: '%',     max: 100, price: 16.99, emoji: '🥘' },
+];
+
+function renderPresets() {
+  const grid = document.getElementById('preset-grid');
+  if (!grid) return;
+  let h = '';
+  PRESETS.forEach((p, i) => {
+    const tracked = supplies.some(s => s.name === p.name);
+    h += `<button class="preset-btn${tracked ? ' tracked' : ''}" onclick="quickAdd(${i})">
+      <span class="emoji">${p.emoji}</span>${p.name}${tracked ? ' ✓' : ''}
+    </button>`;
+  });
+  grid.innerHTML = h;
+}
+
+function quickAdd(idx) {
+  const p = PRESETS[idx];
+  if (!p) return;
+  if (supplies.some(s => s.name === p.name)) {
+    toast(`ALREADY TRACKED: ${p.name}`);
+    return;
+  }
+  const buyerEl = document.getElementById('add-buyer');
+  supplies.push({
+    id: nextId++, name: p.name, cat: p.cat, brand: '',
+    store: p.store, unit: p.unit, unitLabel: p.unitLabel,
+    max: p.max, value: p.max, price: p.price,
+    buyer: (buyerEl && buyerEl.value) || 'GHAZIK', date: todayStamp()
+  });
+  toast(`QUICK ADD: ${p.name} // FULL`);
+  renderAll();
+}
+
 function addItem() {
   const name = document.getElementById('add-name').value.trim();
   if (!name) { toast('ERROR: ITEM NAME REQUIRED'); return; }
